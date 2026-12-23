@@ -17,6 +17,7 @@ import { wasserAnlegen, staubAnlegen } from './wasser.js';
 import { Ton } from './ton.js';
 import { naturBauen, naturStaemme } from './natur.js';
 import { Laeufer } from './laufen.js';
+import { Finger, HANDY } from './finger.js';
 
 const el = id => document.getElementById(id);
 const fehler = e => { console.error(e); el('meldung').textContent = 'Fehler: ' + (e.message || e); el('start').classList.remove('aus'); };
@@ -38,11 +39,11 @@ renderer.onDeviceLost = i => { renderer.setAnimationLoop(null); document.exitPoi
 
 const szene = new THREE.Scene();
 szene.backgroundNode = himmel(normalWorldGeometry); szene.fog = new THREE.FogExp2(new THREE.Color(...LICHT.horizont).multiplyScalar(1.3), 0.004);
-const kamera = new THREE.PerspectiveCamera(66, innerWidth / innerHeight, 0.05, 420); kamera.rotation.order = 'YXZ'; kamera.layers.enable(1); kamera.layers.enable(2);
+const kamera = new THREE.PerspectiveCamera(innerWidth < innerHeight ? 84 : 66, innerWidth / innerHeight, 0.05, 420); kamera.rotation.order = 'YXZ'; kamera.layers.enable(1); kamera.layers.enable(2);
 
 const sonne = new THREE.DirectionalLight(new THREE.Color(...LICHT.sonneFarbe), LICHT.sonne), s = zurSonne, mitte = new THREE.Vector3(3.9, 3, -30);
 sonne.target.position.copy(mitte); sonne.position.copy(mitte).addScaledVector(s, 90); sonne.castShadow = true;
-Object.assign(sonne.shadow.camera, { left: -38, right: 38, top: 22, bottom: -22, near: 10, far: 170 }); sonne.shadow.mapSize.set(8192, 8192); sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.035;
+Object.assign(sonne.shadow.camera, { left: -38, right: 38, top: 22, bottom: -22, near: 10, far: 170 }); sonne.shadow.mapSize.setScalar(HANDY ? 4096 : 8192); sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.035;
 sonne.shadow.camera.layers.enable(1); sonne.shadow.camera.layers.enable(2);   // Pflanzen werfen Schatten, auch wenn zuerst ein Spiegel gezeichnet wird
 szene.add(sonne, sonne.target);
 
@@ -76,25 +77,31 @@ const laeufer = new Laeufer(), tasten = new Set(); let gesperrt = false, messwer
 addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) ton.stumm = !ton.stumm; if (e.code === 'KeyQ' && !e.repeat) stufeWechseln(); if (e.code === 'F3') { messwerte = !messwerte; e.preventDefault(); } if (gesperrt && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); tasten.add(e.code); });
 addEventListener('keyup', e => tasten.delete(e.code)); addEventListener('blur', () => tasten.clear());
 const ton = new Ton();
-const spielen = an => { gesperrt = an; if (an) ton.start(); zieht = false; tasten.clear(); el('start').classList.toggle('aus', an); if (!an) el('meldung').textContent = 'Pause. Klicken zum Weitergehen.'; };
+const spielen = an => { gesperrt = an; if (an) ton.start(); zieht = false; tasten.clear(); el('start').classList.toggle('aus', an); finger.zeigen(an && beruehrt); if (!an) el('meldung').textContent = `Pause. ${beruehrt ? 'Tippen' : 'Klicken'} zum Weitergehen.`; };
+const drehen = (x, y) => { laeufer.gier -= x; laeufer.nick = Math.max(-1.5, Math.min(1.5, laeufer.nick - y)); };
+let beruehrt = HANDY;   // zuletzt mit dem Finger (true) oder mit der Maus (false) gestartet
+const finger = new Finger({ drehen, pause: () => spielen(false), ton: () => (ton.stumm = !ton.stumm), grafik: () => { stufeWechseln(); return !schnell; } });
+el('start').addEventListener('pointerdown', e => { beruehrt = e.pointerType !== 'mouse'; });
+document.addEventListener('fullscreenchange', () => { if (beruehrt && gesperrt && !document.fullscreenElement) spielen(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && beruehrt && gesperrt) { spielen(false); ton.ctx?.suspend?.(); } });
 const gefangen = () => document.pointerLockElement === renderer.domElement;
 // Lässt sich die Maus nicht einfangen, geht es trotzdem los: dann mit gedrückter Maustaste umsehen, Esc = Pause
-el('start').addEventListener('click', async () => { try { await renderer.domElement.requestPointerLock(); } catch { /* Ersatz unten */ } setTimeout(() => { if (!gefangen()) spielen(true); }, 150); });
+el('start').addEventListener('click', async () => { if (beruehrt) { spielen(true); try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* geht auch ohne Vollbild */ } return; } try { await renderer.domElement.requestPointerLock(); } catch { /* Ersatz unten */ } setTimeout(() => { if (!gefangen()) spielen(true); }, 150); });
 document.addEventListener('pointerlockchange', () => spielen(gefangen()));
 addEventListener('keydown', e => { if (e.code === 'Escape' && gesperrt && !gefangen()) spielen(false); });
-renderer.domElement.addEventListener('pointerdown', () => { zieht = true; if (gesperrt && !gefangen()) renderer.domElement.requestPointerLock()?.catch?.(() => {}); }); addEventListener('pointerup', () => { zieht = false; });
-addEventListener('mousemove', e => { if (!gesperrt || !(gefangen() || zieht)) return; laeufer.gier -= e.movementX * 0.0021; laeufer.nick = Math.max(-1.5, Math.min(1.5, laeufer.nick - e.movementY * 0.0021)); });
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); kamera.aspect = innerWidth / innerHeight; kamera.updateProjectionMatrix(); });
+renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; zieht = true; if (gesperrt && !gefangen()) renderer.domElement.requestPointerLock()?.catch?.(() => {}); }); addEventListener('pointerup', () => { zieht = false; });
+addEventListener('mousemove', e => { if (!gesperrt || !(gefangen() || zieht)) return; drehen(e.movementX * 0.0021, e.movementY * 0.0021); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); kamera.aspect = innerWidth / innerHeight; kamera.fov = innerWidth < innerHeight ? 84 : 66; kamera.updateProjectionMatrix(); });
 
 let schnell = false;
 const stufeWechseln = (s = !schnell) => { schnell = s; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * (s ? 0.67 : 1)); for (const [r, f] of [[materialien.spiegel1, 0.5], [materialien.spiegel2, 0.4]]) r.reflector.resolutionScale = s ? 0.25 : f; staub.visible = !s; strahlen.raymarchSteps.value = s ? 24 : 48; kontakt.samples.value = s ? 4 : 8; };
 for (const r of [materialien.spiegel1, materialien.spiegel2]) { const holen = r.reflector.getVirtualCamera.bind(r.reflector); r.reflector.getVirtualCamera = k => { const v = holen(k); v.layers.set(0); if (!schnell) v.layers.enable(2); return v; }; }
-   // Q: schnelle Stufe
+if (HANDY) stufeWechseln(true);   // Q: schnelle Stufe, am Handy von Anfang an
 const an = (...c) => c.some(k => tasten.has(k)) ? 1 : 0;
 let letzte = performance.now(), bilder = 0, seit = letzte, bps = 0;
 function bild(jetzt) {
   const dt = Math.min(0.1, Math.max(0, (jetzt - letzte) / 1000)); letzte = jetzt;
-  if (gesperrt) laeufer.schritt(dt, { vor: an('KeyW', 'ArrowUp') - an('KeyS', 'ArrowDown'), seite: an('KeyD', 'ArrowRight') - an('KeyA', 'ArrowLeft'), rennen: an('ShiftLeft', 'ShiftRight'), ducken: an('KeyC'), springen: an('Space') });
+  if (gesperrt) laeufer.schritt(dt, { vor: an('KeyW', 'ArrowUp') - an('KeyS', 'ArrowDown') + finger.vor, seite: an('KeyD', 'ArrowRight') - an('KeyA', 'ArrowLeft') + finger.seite, rennen: an('ShiftLeft', 'ShiftRight') || finger.rennen, ducken: an('KeyC') || finger.ducken, springen: an('Space') || finger.springen });
   ton.bild(dt, laeufer, gesperrt);
   const g = laeufer.weg * Math.PI / 0.75;
   kamera.position.set(laeufer.x + Math.cos(laeufer.gier) * Math.sin(g) * 0.012, laeufer.y + laeufer.auge + Math.abs(Math.cos(g)) * 0.022 - 0.022, laeufer.z - Math.sin(laeufer.gier) * Math.sin(g) * 0.012);
@@ -103,8 +110,8 @@ function bild(jetzt) {
   if (++bilder && jetzt - seit > 500) { bps = bilder * 1000 / (jetzt - seit); bilder = 0; seit = jetzt; el('info').style.display = messwerte ? 'block' : 'none'; if (messwerte) el('info').textContent = `${bps.toFixed(0)} Bilder/s   x ${laeufer.x.toFixed(1)}  z ${laeufer.z.toFixed(1)}  Höhe ${laeufer.y.toFixed(2)}   ${laeufer.beruehrt}`; }
 }
 renderer.setAnimationLoop(bild);
-el('meldung').textContent = 'Klicken zum Losgehen';
+el('meldung').textContent = HANDY ? 'Tippen zum Losgehen' : 'Klicken zum Losgehen';
 
-window.BH = { ton, kontakt, stufeWechseln, staub, belichtung, linse, strahlen, strahlTon, glanz, indirekt, pipeline, bild, laeufer, kamera, szene, renderer, sonne, materialien, ohneMenue: () => el('start').classList.add('aus'),
+window.BH = { ton, finger, kontakt, stufeWechseln, staub, belichtung, linse, strahlen, strahlTon, glanz, indirekt, pipeline, bild, laeufer, kamera, szene, renderer, sonne, materialien, ohneMenue: () => el('start').classList.add('aus'),
   sicht: (x, z, gier = 0, nick = 0) => Object.assign(laeufer, { x, z, gier, nick, y: z > M.querbahnsteig || x <= 0 || x >= M.kante.rechts ? 0 : M.gleis.schotter, vx: 0, vz: 0, vy: 0 }),
   stand: () => ({ bps: +bps.toFixed(1), dreiecke, bauzeit: Math.round(bauzeit), webgpu: !!renderer.backend.isWebGPUBackend, x: laeufer.x, y: laeufer.y, z: laeufer.z, aufrufe: renderer.info.render.drawCalls }) };
