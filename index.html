@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0c0b09">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>Verlassener Bahnhof</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0b09; color: #f3ead6; font-family: Georgia, "Times New Roman", serif; user-select: none; }
@@ -30,5 +34,9 @@
 <div class="tasten"><b>W A S D</b> gehen &nbsp; <b>Maus</b> umsehen &nbsp; <b>Umschalt</b> rennen<br><b>C</b> ducken &nbsp; <b>Leertaste</b> springen &nbsp; <b>Esc</b> Pause &nbsp; <b>M</b> Ton aus/an &nbsp; <b>Q</b> schnelle Grafik &nbsp; <b>F3</b> Messwerte</div></div>
 <div id="info"></div>
 <script type="module" src="js/main.js"></script>
+<script>
+// Offline-Speicher erst anlegen, wenn die Halle fertig geladen ist
+if ('serviceWorker' in navigator && location.protocol === 'https:') { const t = setInterval(() => { if (window.BH) { clearInterval(t); navigator.serviceWorker.register('sw.js').catch(() => {}); } }, 2000); }
+</script>
 </body>
 </html>
