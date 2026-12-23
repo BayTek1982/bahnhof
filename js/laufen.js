@@ -48,7 +48,7 @@ export class Laeufer {
           } else if (d < r) { this.x = nx + dx / d * r; this.z = nz + dz / d * r; this.beruehrt = h.name; }
         }
       }
-      const g = [M.wandL + 0.28 + r, M.wandR - 0.28 - r, M.bahnsteigEnde + 0.5, -r - 0.05];
+      const g = [M.wandL + 0.28 + r, M.wandR - 0.28 - r, M.bahnsteigEnde + 0.5, M.warte.z1 - r];
       if (this.x < g[0]) { this.x = g[0]; this.beruehrt = 'Wand'; } if (this.x > g[1]) { this.x = g[1]; this.beruehrt = 'Wand'; }
       if (this.z < g[2]) { this.z = g[2]; this.beruehrt = 'Ende'; } if (this.z > g[3]) { this.z = g[3]; this.beruehrt = 'Wand'; }
     }

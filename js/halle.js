@@ -5,13 +5,13 @@ import { M, gewoelbePunkt, gewoelbeHoehe, zufall, dachLoch, schotterHoehe } from
 const jochZ = i => -i * M.joch;
 const laengsMatrix = x => new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0)).setPosition(x, 0, 0);
 
-function bogenOeffnung(mitte, breite, unten, kaempfer) {
+export function bogenOeffnung(mitte, breite, unten, kaempfer) {
   const r = breite / 2, p = new THREE.Path();
   p.moveTo(mitte - r, unten); p.lineTo(mitte - r, kaempfer); p.absarc(mitte, kaempfer, r, Math.PI, 0, true); p.lineTo(mitte + r, unten); p.closePath(); return p;
 }
 
 // Sprossenfenster: ort(u, v) liefert den Raumpunkt; u quer von -b/2 bis b/2, v = Höhe; oben(u) = obere Grenze
-function sprossen(bau, ort, u0, u1, v0, oben, du, dv, nach, rz, fehlt, glas = 'glas', staerke = 0.045) {
+export function sprossen(bau, ort, u0, u1, v0, oben, du, dv, nach, rz, fehlt, glas = 'glas', staerke = 0.045) {
   const nu = Math.round((u1 - u0) / du), max = Math.max(...Array.from({ length: 21 }, (_, i) => oben(u0 + (u1 - u0) * i / 20)));
   const nv = Math.ceil((max - v0) / dv), bu = (u1 - u0) / nu;
   for (let i = 0; i <= nu; i++) { const u = u0 + i * bu, h = oben(u); if (h > v0 + 0.05) bau.stab('eisen', ort(u, v0), ort(u, h), i % 2 ? staerke : staerke * 1.5, 0.07, nach); }
@@ -27,7 +27,7 @@ function sprossen(bau, ort, u0, u1, v0, oben, du, dv, nach, rz, fehlt, glas = 'g
   }
 }
 
-function fachwerkbogen(bau, punkt, n, dicke, nach) {   // punkt(i, 0|1): äußerer/innerer Gurt
+export function fachwerkbogen(bau, punkt, n, dicke, nach) {   // punkt(i, 0|1): äußerer/innerer Gurt
   for (let i = 0; i < n; i++) {
     for (const g of [0, 1]) bau.stab('eisen', punkt(i, g), punkt(i + 1, g), dicke * 2.6, dicke * 1.1, nach);
     bau.stab('eisen', punkt(i, 0), punkt(i + 1, 1), dicke, dicke * 0.6, nach); bau.stab('eisen', punkt(i, 1), punkt(i + 1, 0), dicke, dicke * 0.6, nach);
@@ -128,10 +128,9 @@ function kopfwand(bau, rz) {
   const R = 3.6, yL = 7.6, lun = new THREE.Path(); lun.moveTo(g.mitte - R, yL); lun.absarc(g.mitte, yL, R, Math.PI, 0, true); lun.closePath(); form.holes.push(lun);
   bau.extrudiert('putz', form, 0.8, new THREE.Matrix4());
   sprossen(bau, (u, v) => [g.mitte + u, v, 0.35], -R, R, yL, u => yL + Math.sqrt(Math.max(0, R * R - u * u)), 0.72, 0.72, new THREE.Vector3(0, 0, 1), rz, 0.25);
-  // Tür zur Wartehalle, verschlossen (zweiter Raum, später)
-  bau.box('holz', t.x - t.breite / 4, t.hoehe / 2, 0.3, t.breite / 2 - 0.02, t.hoehe, 0.07); bau.box('holz', t.x + t.breite / 4, t.hoehe / 2, 0.3, t.breite / 2 - 0.02, t.hoehe, 0.07);
+  // Durchgang zur Wartehalle; die offenen Türflügel baut wartehalle.js
   sprossen(bau, (u, v) => [t.x + u, v, 0.3], -t.breite / 2, t.breite / 2, t.hoehe, u => t.hoehe + Math.sqrt(Math.max(0, t.breite * t.breite / 4 - u * u)), 0.4, 0.4, new THREE.Vector3(0, 0, 1), rz, 0.2);
-  bau.box('stein', (l + r) / 2, 0.18, -0.04, r - l, 0.36, 0.08); bau.box('stein', (l + r) / 2, 7.2, -0.08, r - l, 0.3, 0.16);
+  { const a = t.x - t.breite / 2, b = t.x + t.breite / 2; bau.box('stein', (l + a) / 2, 0.18, -0.04, a - l, 0.36, 0.08); bau.box('stein', (b + r) / 2, 0.18, -0.04, r - b, 0.36, 0.08); } bau.box('stein', (l + r) / 2, 7.2, -0.08, r - l, 0.3, 0.16);
 }
 
 function endgiebel(bau, rz) {

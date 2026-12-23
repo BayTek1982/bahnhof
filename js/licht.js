@@ -1,6 +1,6 @@
 // Vorberechnetes Licht: Lichtkarte für große Flächen, Lichtgitter für alles andere, Himmel und Glanz.
 import * as THREE from 'three';
-import { Fn, vec3, vec4, float, uniform, texture, texture3D, uv, positionWorld, normalWorld, normalWorldGeometry, pmremTexture, select, pow, max, dot } from 'three/tsl';
+import { Fn, vec3, vec4, float, uniform, texture, texture3D, uv, positionWorld, normalWorld, normalWorldGeometry, pmremTexture, select, mix, smoothstep, vec2, pow, max, dot } from 'three/tsl';
 import { M } from './masse.js';
 import { LICHT, GITTER, LICHTKARTE } from './stoffe.js';
 
@@ -9,6 +9,13 @@ export const himmel = Fn(([d]) => {   // genau wie in werkzeug/licht_blender.py
   const hoch = pow(max(d.y, 0), 0.5), s = max(dot(d, vec3(...zurSonne.toArray())), 0);
   return vec3(...LICHT.zenit).mul(hoch).add(vec3(...LICHT.horizont).mul(hoch.oneMinus())).mul(LICHT.himmel).add(vec3(...LICHT.schein).mul(pow(s, 6)).mul(LICHT.scheinStaerke));
 });
+
+// Sichtbarer Himmel: gleiche Farben, dazu dünne Wolkenschleier. In die Lichtrechnung gehen die Wolken nicht ein.
+export const himmelHell = uniform(1);   // Blick in die Sonne draußen gedämpft; drinnen 1
+export const himmelBild = (T, d) => Fn(() => {
+  const p = d.xz.div(d.y.max(0.02).add(0.16)), a = texture(T.fleck, p.mul(0.11).add(0.3)).level(0), b = texture(T.fleck, p.mul(vec2(0.31, 0.24))).level(0), w = smoothstep(0.44, 0.72, a.x.mul(0.62).add(b.x.mul(0.38))).mul(smoothstep(0.0, 0.22, d.y)), s = max(dot(d, vec3(...zurSonne.toArray())), 0);
+  const h = himmel(d).mul(mix(1, himmelHell, pow(s, 3))); return h.mul(mix(1, 0.86, w)).add(mix(vec3(1.25, 1.12, 0.98), vec3(1.7, 1.15, 0.7), pow(s, 4)).mul(w).mul(0.42));
+})();
 
 export async function lichtLaden() {
   const hol = async n => { const a = await fetch('licht/' + n); if (!a.ok) throw new Error('Licht fehlt: ' + n); return a; };

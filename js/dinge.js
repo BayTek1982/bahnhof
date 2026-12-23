@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { M, zufall } from './masse.js';
 import { schuttBauen } from './schutt.js';
+import { lokBauen } from './lok.js';
+import { wartehalleBauen, kofferZu } from './wartehalle.js';
 
 function wagen(bau) {
   const w = M.wagen, x = M.gleis.mitten[w.gleis], hb = w.breite / 2, z0 = w.vorn, L = w.laenge, zm = z0 - L / 2;
@@ -107,4 +109,12 @@ function draussen(bau) {
   for (const z of [-78, -112]) { bau.rohr('eisen', [9.9 - (z < -100 ? 6 : 0), -0.6, z], [9.9 - (z < -100 ? 6 : 0), 5.6, z], 0.07); bau.box('gummi', 9.9 - (z < -100 ? 6 : 0), 5.2, z, 0.5, 1.1, 0.3); }
 }
 
-export function dingeBauen(bau) { bau.kronen = []; wagen(bau); wagenInnen(bau); schuttBauen(bau); uhr(bau); for (const b of M.baenke) bank(bau, b); koffer(bau); draussen(bau); }
+function karren(bau) {   // Gepäckkarren mit drei Koffern
+  const k = M.kofferkarren, m = new THREE.Matrix4().makeRotationY(k.dreh).setPosition(k.x, 0, k.z), P = (...p) => new THREE.Vector3(...p).applyMatrix4(m).toArray(), c = Math.cos(k.dreh), s = Math.sin(k.dreh);
+  for (let i = 0; i < 6; i++) { const g = new THREE.BoxGeometry(1.45, 0.035, 0.105); bau.kasten('holz', g, [1.45, 0.035, 0.105], new THREE.Matrix4().makeTranslation(0, 0.32, (i - 2.5) * 0.115).premultiply(m)); }
+  for (const z of [-0.3, 0.3]) { bau.stab('eisen', P(-0.74, 0.28, z), P(0.74, 0.28, z), 0.045, 0.05); bau.rohr('eisen', P(-0.72, 0.28, z), P(-0.86, 1.02, z), 0.018, 0.018, 8); bau.rohr('eisen', P(-0.86, 1.02, z), P(-0.93, 1.08, z * 0.85), 0.018, 0.018, 8); }
+  bau.rohr('eisen', P(-0.93, 1.08, -0.255), P(-0.93, 1.08, 0.255), 0.018, 0.018, 8); bau.rohr('eisen', P(-0.79, 0.65, -0.3), P(-0.79, 0.65, 0.3), 0.014, 0.014, 8);
+  for (const x of [-0.5, 0.5]) { bau.rohr('eisen', P(x, 0.12, -0.33), P(x, 0.12, 0.33), 0.014, 0.014, 8); for (const z of [-0.27, 0.27]) { bau.rohr('gummi', P(x, 0.12, z - 0.02), P(x, 0.12, z + 0.02), 0.12, 0.12, 24); bau.rohr('eisen', P(x, 0.12, z - 0.028), P(x, 0.12, z + 0.028), 0.075, 0.075, 18); bau.stab('eisen', P(x, 0.12, z), P(x, 0.27, z), 0.03, 0.05, new THREE.Vector3(0, 0, 1)); } }
+  const o = (x, y, z, d, ...r) => { const [a, , b] = P(x, 0, z); kofferZu(bau, [a, y, b, k.dreh + d, ...r]); }; o(0.22, 0.34, 0, 0.06, 0.82, 0.21, 0.5, 0); o(0.24, 0.56, 0.02, -0.12, 0.7, 0.18, 0.44, 0); o(-0.42, 0.34, 0, 1.5, 0.6, 0.46, 0.2, 1);
+}
+export function dingeBauen(bau) { bau.kronen = []; wagen(bau); wagenInnen(bau); schuttBauen(bau); uhr(bau); for (const b of M.baenke) bank(bau, b); koffer(bau); draussen(bau); karren(bau); lokBauen(bau); wartehalleBauen(bau); }

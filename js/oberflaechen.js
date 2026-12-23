@@ -13,7 +13,7 @@ export async function texturenLaden() {
     const t = new THREE.Texture(await createImageBitmap(await a.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = farbe ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.needsUpdate = true; return t;
   };
-  const T = {}; await Promise.all([hol('fleck').then(t => T.fleck = t), hol('glas').then(t => T.glas = t), hol('blaetter', true).then(t => { T.blaetter = t; t.anisotropy = 4; }), ...Object.keys(GROESSE).flatMap(n => [hol(n + '-f', true).then(t => T[n + 'F'] = t), hol(n + '-n').then(t => T[n + 'N'] = t)])]);
+  const T = {}; await Promise.all([hol('fleck').then(t => T.fleck = t), hol('glas').then(t => T.glas = t), hol('blaetter', true).then(t => { T.blaetter = t; t.anisotropy = 4; }), hol('blaetter-n').then(t => T.blaetterN = t), hol('wandbild', true).then(t => { T.wandbild = t; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; }), ...Object.keys(GROESSE).flatMap(n => [hol(n + '-f', true).then(t => T[n + 'F'] = t), hol(n + '-n').then(t => T[n + 'N'] = t)])]);
   return T;
 }
 
@@ -34,8 +34,10 @@ export function stoffeBauen(T) {
     const p = lies('putz', u), z = lies('ziegel', u), a = fleck(u.div(8.3).add(vec2(0.1, 0.37))), b = fleck(u.div(2.3).add(0.31)), lauf = fleck(vec2(u.x.div(1.7), u.y.div(14))).w;
     const s = a.x.mul(0.45).add(a.w.mul(0.27)).add(b.x.mul(0.28)).add(smoothstep(2.3, 0.3, w.y).mul(0.12)).add(smoothstep(6.2, 7.3, w.y).mul(0.04)).toVar();
     const frei = smoothstep(0.622, 0.630, s).toVar(), kante = band(0.606, 0.622, 0.630, 0.645, s), rauputz = smoothstep(0.575, 0.582, s);
-    const hoch = w.y.add(b.w.sub(0.5).mul(0.03)), lack = smoothstep(2.02, 2.0, hoch).mul(smoothstep(0.60, 0.585, b.x.mul(0.7).add(a.w.mul(0.3)).add(smoothstep(1.0, 0.1, w.y).mul(0.06)))).mul(rauputz.oneMinus()).toVar();
+    const hoch = w.y.add(b.w.sub(0.5).mul(0.03)), lack = smoothstep(2.02, 2.0, hoch).mul(smoothstep(0.60, 0.585, b.x.mul(0.7).add(a.w.mul(0.3)).add(smoothstep(1.0, 0.1, w.y).mul(0.06)))).mul(rauputz.oneMinus()).mul(step(w.z, 0.7)).toVar();
     let f = mix(p.f, p.f.mul(vec3(1.05, 0.98, 0.88)).mul(0.86), rauputz); f = mix(f, ton(0x7d8470).mul(p.h.mul(0.35).add(0.8)), lack.mul(0.85)); f = mix(f, ton(0x4d4a3c), band(1.965, 1.975, 2.0, 2.01, hoch).mul(lack).mul(0.7));
+    const warte = step(0.7, w.z), tuerkis = warte.mul(smoothstep(0.0, 0.012, a.w.mul(0.5).add(b.x.mul(0.35)).add(a.x.mul(0.15)).sub(mix(0.475, 0.545, smoothstep(1.2, 5, w.y))))).mul(rauputz.oneMinus()).toVar(), saum = warte.mul(band(4.52, 4.535, 4.6, 4.615, hoch)).mul(rauputz.oneMinus());
+    f = mix(f, ton(0x6d968a).mul(p.h.mul(0.3).add(0.72)).mul(b.w.mul(0.5).add(0.75)), tuerkis.mul(0.86)); f = mix(f, ton(0x7a4a34), saum.mul(0.55));
     f = f.mul(mix(1, 0.72, smoothstep(0.52, 0.72, lauf).mul(0.8))); f = f.mul(mix(1, 0.62, smoothstep(0.9, 0.05, w.y.add(a.w.sub(0.5).mul(1.2))))); f = mix(f, ton(0x5c5a38), smoothstep(0.62, 0.8, a.w).mul(smoothstep(1.4, 0.2, w.y)).mul(0.45));
     f = mix(f, z.f.mul(mix(1, 0.72, kante)), frei);
     neu('putz', f.mul(1.12), mix(mix(p.rauh, 0.55, lack), z.rauh, frei), mix(p.n.mul(1.2), z.n, frei).add(steig(a).mul(0.62).add(steig(b).mul(0.5)).mul(kante).mul(1.5)));
@@ -101,10 +103,10 @@ export function stoffeBauen(T) {
   const holz = (n, dunkel, grau, xy = 1) => { const p = lies('holz', versetzt), b = fleck(w.xz.add(w.y).div(1.7)), c = new THREE.Color(STOFFE[n][0]), o = new THREE.Color(STOFFE.holz[0]), h = k => k.r * 0.2126 + k.g * 0.7152 + k.b * 0.0722, l = dot(p.f, vec3(0.2126, 0.7152, 0.0722)); neu(n, mix(p.f, vec3(l.mul(1.05), l, l.mul(0.92)), grau).mul(h(c) / h(o)).mul(stueckTon).mul(mix(1.15, dunkel, smoothstep(0.5, 0.7, b.x))), p.rauh, p.n.mul(xy)); };
   holz('schwelle', 0.8, 0.3); holz('holz', 0.55, 0.35); holz('stamm', 0.7, 0.4);
   // Kleinteile
-  { const b = fleck(versetzt.div(0.42)), c = fleck(versetzt.div(0.13)), ab = smoothstep(0.58, 0.66, b.x.mul(0.6).add(c.x.mul(0.4))); neu('leder', mix(ton(0x6e4730).mul(b.w.mul(0.7).add(0.65)), ton(0xa08058), ab.mul(0.7)), mix(0.5, 0.85, ab), steig(c).mul(0.14), 0, { side: THREE.DoubleSide }); }
+  { const b = fleck(versetzt.div(0.42)), c = fleck(versetzt.div(0.13)), ab = smoothstep(0.6, 0.85, b.x.mul(0.6).add(c.x.mul(0.4))); neu('leder', mix(ton(0x46301f).mul(b.w.mul(0.7).add(0.65)), ton(0x8a7050), ab.mul(0.4)), mix(0.5, 0.85, ab), steig(c).mul(0.14), 0, { side: THREE.DoubleSide }); }
   { const b = fleck(versetzt.div(0.6)); neu('gummi', ton(0x141414).mul(b.x.mul(1.2).add(0.6)), b.x.mul(0.3).add(0.6), steig(b).mul(0.08)); }
   { const v = vec2(w.x, w.y), b = fleck(v.div(1.3)), l = fleck(vec2(w.x.div(0.5), w.y.div(4))).w; neu('zifferblatt', mix(ton(0xe9e2cc), ton(0x8a6a40), smoothstep(0.5, 0.8, b.x).mul(0.55).add(smoothstep(0.55, 0.8, l).mul(0.4))).mul(1.05), b.x.mul(0.5).add(0.25), null); }
-  { const v = vec2(w.x, w.z.negate()), a = fleck(v.div(9)), b = fleck(v.div(1.1)); neu('erde', mix(ton(0x5c6038), ton(0x6a5a3c), smoothstep(0.45, 0.65, a.x)).mul(b.x.mul(1.1).add(0.45)), float(1), steig(b).mul(0.6)); }
+  { const v = vec2(w.x, w.z.negate()), a = fleck(v.div(9)), b = fleck(v.div(1.1)); const c = fleck(v.div(0.23)), d = fleck(v.div(31)); neu('erde', mix(mix(ton(0x5d6a30), ton(0x8a8148), smoothstep(0.38, 0.66, a.x.mul(0.5).add(d.x.mul(0.5)))), ton(0x65532f), smoothstep(0.56, 0.7, b.w).mul(0.6)).mul(b.x.mul(0.6).add(0.35)).mul(c.x.mul(0.9).add(0.5)), float(1), steig(b).mul(0.5).add(steig(c).mul(0.7))); }
   neu('laub', ton(STOFFE.laub[0]), float(STOFFE.laub[1]), null).flatShading = true;
   neu('wasser', ton(STOFFE.wasser[0]), float(STOFFE.wasser[1]), null);   // Pfützen folgen in Schritt 6
   // Glas: 16 Scheiben zur Auswahl, etwa jede dritte gebrochen oder gesprungen
@@ -124,13 +126,28 @@ export function stoffeBauen(T) {
   { const p = lies('holz', versetzt), b = fleck(versetzt.div(1.1)), ab = smoothstep(0.56, 0.6, b.x); neu('innen', mix(ton(0x93805c).mul(b.w.mul(0.5).add(0.7)), p.f.mul(0.8), ab).mul(stueckTon.mul(0.3).add(0.75)), mix(0.45, 0.9, ab), p.n.mul(mix(0.25, 1, ab))); }
   { const b = fleck(versetzt.div(0.5)), c = fleck(versetzt.div(0.11)), riss = smoothstep(0.74, 0.77, b.x); neu('polster', mix(ton(0x4f3327).mul(b.w.mul(0.8).add(0.6)), ton(0x8f7c5c), riss.mul(0.8)), float(0.88), steig(c).mul(0.35)); }
   { const a = fleck(vec2(u.x.div(0.5), u.y.div(0.16))), b = fleck(u.div(0.6)), rinde = smoothstep(0.60, 0.66, a.x); neu('birke', mix(ton(0xcfc7b6).mul(b.x.mul(0.5).add(0.7)), ton(0x2c2620), rinde.mul(0.9)), float(0.85), steig(a).mul(0.2)); }
+  // ---- Dampflok: schwarzer Lack, viel Rost, Moos auf allem, was nach oben zeigt
+  {
+    const lack = (n, schwelle, grund, rauh) => { const l = lackiert(n, { schwelle, grund, laufUV: vec2(u.x.div(0.8), u.y.div(5)), unten: smoothstep(0.9, 0.2, w.y).mul(0.07).add(oben.mul(0.03)), rauh, blass: 1.5 }), b = fleck(w.xz.div(1.3).add(w.y.div(2.1))), moos = smoothstep(0.35, 0.85, normalWorldGeometry.y).mul(smoothstep(0.42, 0.62, b.x.mul(0.6).add(b.w.mul(0.4)))).mul(smoothstep(0.7, 1.4, w.y)).toVar(), staub = smoothstep(0.2, 0.9, normalWorldGeometry.y).mul(0.42);
+      let f = mix(l.f, ton(0x6f5a40), staub); f = mix(f, mix(ton(0x4a5524), ton(0x77803a), b.y), moos.mul(0.85)); neu(n, f, mix(l.r, 0.97, max(staub, moos)), l.n.add(steig(b).mul(0.7).mul(moos)), l.metall); };
+    lack('lok', 0.505, 0x6a5440, 0.5); lack('lokrot', 0.52, 0x6a5440, 0.55); S.lok.colorNode = S.lok.colorNode.mul(1.45); { const c = S.lok.colorNode, g = dot(c, vec3(0.2126, 0.7152, 0.0722)); S.lok.colorNode = mix(vec3(g).mul(vec3(1.12, 1, 0.84)), c, 0.55); } S.lokrot.colorNode = S.lokrot.colorNode.mul(1.25);
+    const b = fleck(versetzt.div(0.3)); neu('kohle', ton(0x1b1a1d).mul(b.x.mul(1.4).add(0.5)), b.w.mul(0.5).add(0.35), steig(b).mul(0.5));
+  }
+  { const b = fleck(versetzt.div(0.35)), matt = smoothstep(0.3, 0.75, b.x); neu('messing', mix(ton(0xa8864a), ton(0x6a5a36), matt), mix(0.3, 0.75, matt), steig(b).mul(0.06), mix(0.85, 0.35, matt)); neu('altgold', mix(ton(0x5a4028), ton(0x33261c), matt), mix(0.5, 0.9, matt), steig(b).mul(0.15), 0.35); neu('kerze', ton(0xd8caa4).mul(b.x.mul(0.6).add(0.6)), float(0.55), null); neu('heizung', mix(ton(0x97927f), ton(0x6b3f26), smoothstep(0.63, 0.67, b.x)).mul(b.w.mul(0.4).add(0.75)), float(0.7), steig(b).mul(0.2)); }
+  // Möbelholz mit altem Schellack; wo er fehlt, liegt graues Holz frei
+  const moebel = (n, ton1, ab1) => { const p = lies('holz', versetzt), b = fleck(w.xz.add(w.y.mul(0.7)).div(0.9)), l = dot(p.f, vec3(0.2126, 0.7152, 0.0722)).mul(5).clamp(0.25, 1.9), ab = smoothstep(ab1, ab1 + 0.16, b.x.mul(0.6).add(p.h.mul(0.4))).mul(0.6), staub = oben.mul(0.42), c = ton(ton1).mul(l).mul(stueckTon.mul(0.35).add(0.7)); neu(n, mix(mix(c, ton(0x7d6446).mul(l.mul(0.75).add(0.15)), ab), ton(0x7a6b52), staub), mix(mix(p.rauh.mul(0.55), 0.92, ab), 0.95, staub), p.n.mul(mix(0.45, 1.1, ab))); };
+  moebel('moebel', 0x5a3219, 0.56); moebel('moebelhell', 0x7d4f2c, 0.52);
+  { const q = texture(T.wandbild, u), m = neu('wandbild', q.rgb.mul(fleck(w.zy.div(2.3)).w.mul(0.3).add(0.85)), float(0.9), lies('putz', w.zy).n.mul(0.6), 0); m.opacityNode = q.a; m.alphaTest = 0.5; m.userData.keinSchatten = true; }
+  { const b = fleck(versetzt.div(0.5)), falte = abs(fract(u.x).sub(0.5)), m = neu('schirm', ton(0xa81c2a).mul(b.x.mul(0.5).add(0.72)).mul(smoothstep(0.5, 0.47, falte).mul(0.3).add(0.7)), float(0.62), steig(b).mul(0.12), 0, { side: THREE.DoubleSide }); m.emissiveNode = vec3(0); }
+  { const b = fleck(versetzt.div(0.09)); neu('halm', mix(ton(0x7d8448), ton(0xa8945c), b.w).mul(b.x.mul(0.5).add(0.7)), float(0.9), null); neu('kolben', ton(0x4f2f1a).mul(b.x.mul(0.9).add(0.5)), float(0.98), steig(b).mul(0.5)); }
   // Blätter und Gras: von hinten scheint die Sonne durch. "art" = (Bild x, Bild y, Ton, Wind)
   const pflanze = (n, farbe, wind, mehr = {}) => {
     const m = S[n] = new THREE.MeshSSSNodeMaterial({ side: THREE.DoubleSide, metalness: 0 }); m.colorNode = farbe; m.roughnessNode = float(0.62); m.thicknessColorNode = farbe.mul(vec3(1.25, 1.2, 0.55)); m.thicknessAttenuationNode = float(0.3); m.thicknessScaleNode = float(1); m.thicknessAmbientNode = float(0.05); m.thicknessDistortionNode = float(0.35);
     const w2 = positionLocal, t = time; m.positionNode = w2.add(vec3(sin(t.mul(1.3).add(w2.x.mul(1.7)).add(w2.z)), sin(t.mul(1.7).add(w2.z.mul(2.1))).mul(0.4), sin(t.mul(1.1).add(w2.x.mul(1.3)).add(2))).mul(wind)); return Object.assign(m, mehr);
   };
   const art = attribute('art', 'vec4');
-  { const q = u.mul(0.98).add(0.01), b = texture(T.blaetter, vec2(art.x.add(q.x).div(4), float(3).sub(art.y).add(q.y).div(4))).toVar(), grau = dot(b.rgb, vec3(0.2126, 0.7152, 0.0722)), m = pflanze('blatt', mix(vec3(grau), b.rgb, 0.78).mul(art.z), art.w.mul(u.y).mul(0.03)); m.opacityNode = b.a; m.alphaTest = 0.42; }
-  { const h = u.y, f = mix(ton(0x3f4722), mix(ton(0x7d8a42), ton(0xb0a062), art.x), h).mul(art.z); pflanze('gras', f, art.w.mul(h.mul(h)).mul(0.03)); }
+  { const q = u.mul(0.98).add(0.01), bo = vec2(art.x.add(q.x).div(4), float(3).sub(art.y).add(q.y).div(4)), b = texture(T.blaetter, bo).bias(-1.2).toVar(), k = texture(T.blaetterN, bo).toVar(), grau = dot(b.rgb, vec3(0.2126, 0.7152, 0.0722)), welk = fract(art.z.mul(37.7)), warm = mix(vec3(0.92, 1.0, 0.9), vec3(1.16, 1.03, 0.72), welk.mul(welk));
+    const m = pflanze('blatt', mix(vec3(grau), b.rgb, 0.86).mul(warm).mul(art.z), art.w.mul(u.y).mul(0.03)); m.opacityNode = b.a; m.alphaTest = 0.42; m.normalNode = normale(k.xy.mul(2).sub(1).mul(0.85)); m.roughnessNode = mix(float(0.8), 0.58, k.z); m.specularIntensityNode = float(0.3); m.thicknessAmbientNode = float(0.05); m.thicknessColorNode = b.rgb.mul(warm).mul(art.z).mul(vec3(1.35, 1.3, 0.5)).mul(k.z.mul(0.8).add(0.2)); }
+  { const h = u.y, z = fract(art.z.mul(53.3)), saft = mix(ton(0x52682a), ton(0x7d8a44), z), f = mix(ton(0x2f3518), mix(saft, ton(0xb8a468), art.x), smoothstep(0, 0.7, h)).mul(art.z).mul(mix(1, 1.18, abs(u.x.sub(0.5)).mul(2))); const m = pflanze('gras', mix(f, ton(0xa08a54), smoothstep(0.82, 1, h).mul(0.45)), art.w.mul(h.mul(h)).mul(0.04)); m.normalNode = normale(vec2(u.x.sub(0.5).mul(1.1), 0)); }
   return S;
 }

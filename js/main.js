@@ -7,7 +7,7 @@ import { depthAwareBlend } from 'three/addons/tsl/display/depthAwareBlend.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { LICHTKARTE, LICHT, NUR_LICHT } from './stoffe.js';
-import { lichtLaden, lichtAnlegen, glanzAnlegen, himmel, zurSonne, indirekt } from './licht.js';
+import { lichtLaden, lichtAnlegen, glanzAnlegen, himmelBild, himmelHell, zurSonne, indirekt } from './licht.js';
 import { texturenLaden, stoffeBauen } from './oberflaechen.js';
 import { M } from './masse.js';
 import { Bau } from './bau.js';
@@ -38,18 +38,22 @@ try { await renderer.init(); } catch (e) { throw new Error('Die Grafikkarte antw
 renderer.onDeviceLost = i => { renderer.setAnimationLoop(null); document.exitPointerLock(); fehler(new Error('Die Grafikkarte wurde zurückgesetzt. Bitte die Seite neu laden (F5). ' + (i?.message || ''))); };
 
 const szene = new THREE.Scene();
-szene.backgroundNode = himmel(normalWorldGeometry); szene.fog = new THREE.FogExp2(new THREE.Color(...LICHT.horizont).multiplyScalar(1.3), 0.004);
+szene.backgroundNode = himmelBild(texturen, normalWorldGeometry); szene.fog = new THREE.FogExp2(new THREE.Color(...LICHT.horizont).multiplyScalar(1.3), 0.004);
 const kamera = new THREE.PerspectiveCamera(innerWidth < innerHeight ? 84 : 66, innerWidth / innerHeight, 0.05, 420); kamera.rotation.order = 'YXZ'; kamera.layers.enable(1); kamera.layers.enable(2);
 
 const sonne = new THREE.DirectionalLight(new THREE.Color(...LICHT.sonneFarbe), LICHT.sonne), s = zurSonne, mitte = new THREE.Vector3(3.9, 3, -30);
 sonne.target.position.copy(mitte); sonne.position.copy(mitte).addScaledVector(s, 90); sonne.castShadow = true;
-Object.assign(sonne.shadow.camera, { left: -38, right: 38, top: 22, bottom: -22, near: 10, far: 170 }); sonne.shadow.mapSize.setScalar(HANDY ? 4096 : 8192); sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.035;
+Object.assign(sonne.shadow.camera, { left: -38, right: 38, /* siehe schattenRahmen */ top: 22, bottom: -22, near: 10, far: 170 }); {   // Der Schatten deckt Halle und Wartehalle ab: Rahmen aus den Ecken des Bahnhofs ausrechnen
+  sonne.updateMatrixWorld(); sonne.target.updateMatrixWorld(); const sicht = new THREE.Matrix4().lookAt(sonne.position, sonne.target.position, new THREE.Vector3(0, 1, 0)).setPosition(sonne.position).invert(), k = new THREE.Box3(); for (const x of [-11, 18]) for (const y of [-0.7, 14]) for (const z of [-72, 19]) k.expandByPoint(new THREE.Vector3(x, y, z).applyMatrix4(sicht));
+  Object.assign(sonne.shadow.camera, { left: k.min.x, right: k.max.x, bottom: k.min.y, top: k.max.y });
+}
+sonne.shadow.mapSize.setScalar(HANDY ? 4096 : 8192); sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.035;
 sonne.shadow.camera.layers.enable(1); sonne.shadow.camera.layers.enable(2);   // Pflanzen werfen Schatten, auch wenn zuerst ein Spiegel gezeichnet wird
 szene.add(sonne, sonne.target);
 
 const licht = await lichtLaden(); lichtAnlegen(materialien, licht);
 const t0 = performance.now(), bau = new Bau(); halleBauen(bau); dingeBauen(bau);
-naturStaemme(bau); const halle = bau.netze(materialien, LICHTKARTE, licht.uv, NUR_LICHT); halle.add(naturBauen(bau, materialien)); szene.add(halle);
+naturStaemme(bau); const halle = bau.netze(materialien, LICHTKARTE, licht.uv, NUR_LICHT); const pflanzen = naturBauen(bau, materialien); halle.add(pflanzen); szene.add(halle);
 let dreiecke = 0; halle.traverse(n => { if (n.isMesh) { dreiecke += (n.geometry.index ?? n.geometry.attributes.position).count / 3 * (n.count ?? 1); n.matrixAutoUpdate = false; } });
 sonne.shadow.autoUpdate = false; sonne.shadow.needsUpdate = true;   // nichts bewegt sich: Schatten einmal rechnen
 const bauzeit = performance.now() - t0;
@@ -72,6 +76,10 @@ pipeline.outputNode = Fn(() => {
   const rand = mix(0.3, 1, smoothstep(0.92, 0.28, length(m.mul(vec2(1, 1.08))).mul(1.2)));
   return vec4(f.mul(rand).mul(belichtung).mul(interleavedGradientNoise(screenCoordinate.add(time.mul(61))).sub(0.5).mul(0.035).add(1)), 1);
 })();
+
+// Das Auge gewöhnt sich: draußen wird die Blende kleiner und der Dunst dünner, in der Wartehalle geht sie etwas auf. In der Halle bleibt alles wie abgenommen.
+const weich = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, BLENDE = { halle: 1.35, draussen: 0.4, warte: 1.9 }, auge = { v: null };
+const blende = (dt, sofort) => { const z = laeufer.z, d = weich(-55, -66, z), w = weich(-0.5, 2.5, z), ziel = BLENDE.halle * (1 - d) * (1 - w) + BLENDE.draussen * d + BLENDE.warte * w; auge.v = auge.v === null || sofort ? ziel : auge.v + (ziel - auge.v) * (1 - Math.exp(-dt * 1.6)); belichtung.value = auge.v; strahlen.maxDensity.value = 0.75 - 0.67 * d - 0.15 * w; himmelHell.value = 1 - 0.62 * d; glanz.strength.value = 0.28 - 0.17 * d; };
 
 const laeufer = new Laeufer(), tasten = new Set(); let gesperrt = false, messwerte = false, zieht = false;   // gesperrt = Spiel läuft
 addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) ton.stumm = !ton.stumm; if (e.code === 'KeyQ' && !e.repeat) stufeWechseln(); if (e.code === 'F3') { messwerte = !messwerte; e.preventDefault(); } if (gesperrt && ['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); tasten.add(e.code); });
@@ -106,12 +114,12 @@ function bild(jetzt) {
   const g = laeufer.weg * Math.PI / 0.75;
   kamera.position.set(laeufer.x + Math.cos(laeufer.gier) * Math.sin(g) * 0.012, laeufer.y + laeufer.auge + Math.abs(Math.cos(g)) * 0.022 - 0.022, laeufer.z - Math.sin(laeufer.gier) * Math.sin(g) * 0.012);
   kamera.rotation.set(laeufer.nick, laeufer.gier, 0);
-  pipeline.render();
+  blende(dt); pflanzen.userData.fern(laeufer.z); pipeline.render();
   if (++bilder && jetzt - seit > 500) { bps = bilder * 1000 / (jetzt - seit); bilder = 0; seit = jetzt; el('info').style.display = messwerte ? 'block' : 'none'; if (messwerte) el('info').textContent = `${bps.toFixed(0)} Bilder/s   x ${laeufer.x.toFixed(1)}  z ${laeufer.z.toFixed(1)}  Höhe ${laeufer.y.toFixed(2)}   ${laeufer.beruehrt}`; }
 }
 renderer.setAnimationLoop(bild);
 el('meldung').textContent = HANDY ? 'Tippen zum Losgehen' : 'Klicken zum Losgehen';
 
 window.BH = { ton, finger, kontakt, stufeWechseln, staub, belichtung, linse, strahlen, strahlTon, glanz, indirekt, pipeline, bild, laeufer, kamera, szene, renderer, sonne, materialien, ohneMenue: () => el('start').classList.add('aus'),
-  sicht: (x, z, gier = 0, nick = 0) => Object.assign(laeufer, { x, z, gier, nick, y: z > M.querbahnsteig || x <= 0 || x >= M.kante.rechts ? 0 : M.gleis.schotter, vx: 0, vz: 0, vy: 0 }),
+  BLENDE, sicht: (x, z, gier = 0, nick = 0) => { Object.assign(laeufer, { x, z, gier, nick, y: z > M.querbahnsteig || x <= 0 || x >= M.kante.rechts ? 0 : M.gleis.schotter, vx: 0, vz: 0, vy: 0 }); blende(0, true); },
   stand: () => ({ bps: +bps.toFixed(1), dreiecke, bauzeit: Math.round(bauzeit), webgpu: !!renderer.backend.isWebGPUBackend, x: laeufer.x, y: laeufer.y, z: laeufer.z, aufrufe: renderer.info.render.drawCalls }) };
