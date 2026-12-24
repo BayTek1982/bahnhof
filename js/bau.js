@@ -45,7 +45,9 @@ export class Bau {
   rohr(mat, a, b, r0, r1 = r0, seiten = 14) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), l = new THREE.Vector3().subVectors(B, A), len = l.length();
     const m = new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(oben, l.normalize()), new THREE.Vector3(1, 1, 1));
-    const g = new THREE.CylinderGeometry(r1, r0, len, seiten); malUV(g, Math.PI * (r0 + r1), len); return this.dazu(mat, g, m);
+    const g = new THREE.CylinderGeometry(r1, r0, len, seiten); malUV(g, Math.PI * (r0 + r1), len);
+    { const p = g.attributes.position, t = g.attributes.uv; for (let i = (seiten + 1) * 2; i < p.count; i++) t.setXY(i, p.getX(i), p.getZ(i)); }   // Deckel und Boden in Metern, sonst werden Muster zu Streifen
+    return this.dazu(mat, g, m);
   }
   drehkoerper(mat, punkte, x, y, z, seiten = 20) {
     const g = new THREE.LatheGeometry(punkte.map(p => new THREE.Vector2(p[0], p[1])), seiten), l = [0]; for (let j = 1; j < punkte.length; j++) l.push(l[j - 1] + Math.hypot(punkte[j][0] - punkte[j - 1][0], punkte[j][1] - punkte[j - 1][1]));

@@ -3,13 +3,27 @@ import * as THREE from 'three';
 import { M, zufall, dachLoch, gewoelbePunkt, schotterHoehe } from './masse.js';
 
 const boden = (x, z) => x > M.kante.links && x < M.kante.rechts && z < M.querbahnsteig - 0.3 ? schotterHoehe(x, z) : 0;
+// Eigene Zufallsfolge für die Bruchkanten, damit alle Stücke liegen bleiben, wo sie waren
+const kr = zufall(6161), k01 = (a, b) => a + (b - a) * kr();
+const flach = g => { const h = g.index ? g.toNonIndexed() : g; h.computeVertexNormals(); return h; };
+function gebrochen(E, dicke, r) {   // Putzplatte mit ausgefransten, schrägen Bruchkanten und unebener Oberseite
+  const n = r > 0.2 ? 9 : r > 0.1 ? 6 : 3, R = []; for (let k = 0; k < E.length; k++) { const a = E[k], b = E[(k + 1) % E.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), qx = (b[1] - a[1]) / l, qy = -(b[0] - a[0]) / l; for (let i = 0; i < n; i++) { const t = (i + (i ? k01(-0.3, 0.3) : 0)) / n, s = i ? k01(-0.09, 0.05) * Math.min(l, 0.3) : 0; R.push([a[0] + (b[0] - a[0]) * t + qx * s, a[1] + (b[1] - a[1]) * t + qy * s]); } }
+  const N = R.length, ring = (f, z, zj) => R.map(p => { const q = f + k01(-0.035, 0.035); return [p[0] * q, p[1] * q, z + k01(-zj, zj)]; }), A = ring(0.96, 0, 0), B = ring(1.0, dicke * 0.55, dicke * 0.16), C = ring(0.95, dicke, dicke * 0.05), D = ring(0.55, dicke, dicke * 0.05), Z = [0, 0, dicke], P = [], T = (a, b, c) => P.push(...a, ...b, ...c);
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; for (const [u, o] of r > 0.1 ? [[A, B], [B, C], [C, D]] : [[A, B], [B, C]]) { T(u[i], u[j], o[j]); T(u[i], o[j], o[i]); } { const O = r > 0.1 ? D : C; T(O[i], O[j], Z); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); const U = []; for (let i = 0; i < P.length; i += 3) U.push(P[i] + P[i + 2] * 0.7, P[i + 1] + P[i + 2] * 0.7); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return flach(g);
+}
+function bestossen(b, h, t) {   // Ziegel mit abgeschlagenen Ecken
+  const g = new THREE.BoxGeometry(b, h, t, 5, 2, 3), p = g.attributes.position, d = new Map(), ab = [k01(-1, 1) > 0 ? 1 : -1, k01(-1, 1) > 0 ? 1 : -1, k01(-1, 1) > 0 ? 1 : -1], tief = k01(0.1, 0.6);
+  for (let i = 0; i < p.count; i++) { const v = [p.getX(i), p.getY(i), p.getZ(i)], k = v.map(q => Math.round(q * 2000)).join(); if (!d.has(k)) { const e = [Math.abs(v[0]) / b * 2, Math.abs(v[1]) / h * 2, Math.abs(v[2]) / t * 2], rand = e.filter(q => q > 0.99).length, ecke = v.every((q, j) => q * ab[j] > 0) && rand === 3 ? tief : 0; d.set(k, [v[0] * (1 - ecke * 0.4) + k01(-1, 1) * 0.0025 - Math.sign(v[0]) * (rand > 1) * k01(0, 0.006), v[1] * (1 - ecke * 0.5) + k01(-1, 1) * 0.002 - Math.sign(v[1]) * (rand > 1) * k01(0, 0.005), v[2] * (1 - ecke * 0.5) + k01(-1, 1) * 0.0025 - Math.sign(v[2]) * (rand > 1) * k01(0, 0.006)]); } p.setXYZ(i, ...d.get(k)); }
+  return flach(g);
+}
 export function bruchstuecke(bau, rz) {
   const z01 = (a, b) => a + (b - a) * rz();
   const scheibe = (mat, x, z, r, dicke, neig = 0.1, y = null, ecken = 5 + Math.floor(rz() * 4), schmal = z01(0.55, 1)) => {   // unregelmäßiges flaches Bruchstück
-    const f = new THREE.Shape(), a0 = rz() * 7; for (let k = 0; k < ecken; k++) { const a = a0 + (k + z01(-0.28, 0.28)) * 2 * Math.PI / ecken, q = r * z01(0.65, 1.05); k ? f.lineTo(Math.cos(a) * q, Math.sin(a) * q * schmal) : f.moveTo(Math.cos(a) * q, Math.sin(a) * q * schmal); } f.closePath();
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, (y ?? boden(x, z)) + r * Math.abs(neig) * 0.35, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + neig * z01(-1, 1), neig * z01(-1, 1), rz() * 6.3, 'YXZ')), new THREE.Vector3(1, 1, 1)); bau.extrudiert(mat, f, dicke, m);
+    const f = new THREE.Shape(), a0 = rz() * 7, E = []; for (let k = 0; k < ecken; k++) { const a = a0 + (k + z01(-0.28, 0.28)) * 2 * Math.PI / ecken, q = r * z01(0.65, 1.05); E.push([Math.cos(a) * q, Math.sin(a) * q * schmal]); k ? f.lineTo(...E[k]) : f.moveTo(...E[0]); } f.closePath();
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, (y ?? boden(x, z)) + r * Math.abs(neig) * 0.35, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + neig * z01(-1, 1), neig * z01(-1, 1), rz() * 6.3, 'YXZ')), new THREE.Vector3(1, 1, 1)); if (mat === 'brocken' && r > 0.045) bau.dazu(mat, gebrochen(E, dicke, r), m); else bau.extrudiert(mat, f, dicke, m);
   };
-  const ziegel = (x, z, y = boden(x, z)) => bau.box('ziegelstein', x, y + 0.034, z, 0.24, 0.066, 0.115 * (rz() < 0.3 ? 0.6 : 1), z01(-0.12, 0.12), rz() * 6.3, z01(-0.15, 0.15));
+  const ziegel = (x, z, y = boden(x, z)) => { const t = 0.115 * (rz() < 0.3 ? 0.6 : 1), w = new THREE.Euler(z01(-0.12, 0.12), rz() * 6.3, z01(-0.15, 0.15)); bau.kasten('ziegelstein', bestossen(0.24, 0.066, t), [0.24, 0.066, t], new THREE.Matrix4().makeRotationFromEuler(w).setPosition(x, y + 0.034, z)); };
   const haufen = (x, z, r, zahl, steine = 0) => { for (let i = 0; i < zahl; i++) { const a = rz() * 6.3, d = r * rz() ** 0.6, g = z01(0.03, 0.22) * (1 - d / r * 0.5), h = Math.max(0, 1 - d / r) * r * 0.16 * rz(); scheibe('brocken', x + Math.cos(a) * d, z + Math.sin(a) * d, g, z01(0.012, 0.045), 0.3, boden(x, z) + h); } for (let i = 0; i < steine; i++) { const a = rz() * 6.3, d = r * rz(); ziegel(x + Math.cos(a) * d, z + Math.sin(a) * d); } };
   return { z01, scheibe, ziegel, haufen };
 }

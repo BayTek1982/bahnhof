@@ -1,5 +1,6 @@
 // Vorberechnetes Licht: Lichtkarte für große Flächen, Lichtgitter für alles andere, Himmel und Glanz.
 import * as THREE from 'three';
+import { vorbereiten } from './vorbereiten.js';
 import { Fn, vec3, vec4, float, uniform, texture, texture3D, uv, positionWorld, normalWorld, normalWorldGeometry, pmremTexture, select, mix, smoothstep, vec2, pow, max, dot } from 'three/tsl';
 import { M } from './masse.js';
 import { LICHT, GITTER, LICHTKARTE } from './stoffe.js';
@@ -48,8 +49,9 @@ export const karteLicht = l => Fn(() => {
 export function lichtAnlegen(materialien, l) {
   for (const [n, m] of Object.entries(materialien)) m.lightMapNode = LICHTKARTE.includes(n) ? karteLicht(l) : gitterLicht(l);
 }
-export function glanzAnlegen(materialien, renderer, szene) {
-  const pm = new THREE.PMREMGenerator(renderer), ziel = pm.fromScene(szene, 0, 0.1, 400, { size: 256, position: new THREE.Vector3(1.5, 2.6, -14) });
+export async function glanzAnlegen(materialien, renderer, szene, melden) {
+  const pm = new THREE.PMREMGenerator(renderer), rund = () => pm.fromScene(szene, 0, 0.1, 400, { size: 256, position: new THREE.Vector3(1.5, 2.6, -14) });
+  await vorbereiten(renderer, szene, () => rund().dispose(), melden); const ziel = rund();
   for (const m of Object.values(materialien)) {
     m.envNode = pmremTexture(ziel.texture); const vorher = m.setupEnvironment.bind(m);
     m.setupEnvironment = b => { const n = vorher(b), setup = n.setup.bind(n); n.setup = builder => { const i = builder.context.irradiance; builder.context.irradiance = vec3(0).toVar(); setup(builder); builder.context.irradiance = i; }; return n; };

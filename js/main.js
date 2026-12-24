@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Fn, pass, mrt, output, velocity, velocityViewZ, vec2, vec3, vec4, mix, smoothstep, length, uniform, screenUV, screenCoordinate, time, interleavedGradientNoise, convertToTexture, normalWorldGeometry } from 'three/tsl';
+import { vorbereiten } from './vorbereiten.js';
+import { Fn, pass, mrt, output, velocity, velocityViewZ, vec2, vec3, vec4, mix, smoothstep, length, uniform, screenUV, screenCoordinate, time, interleavedGradientNoise, convertToTexture, normalWorldGeometry, min, max, clamp, screenSize } from 'three/tsl';
 import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { godrays } from 'three/addons/tsl/display/GodraysNode.js';
 import { bilateralBlur } from 'three/addons/tsl/display/BilateralBlurNode.js';
@@ -58,10 +59,11 @@ let dreiecke = 0; halle.traverse(n => { if (n.isMesh) { dreiecke += (n.geometry.
 sonne.shadow.autoUpdate = false; sonne.shadow.needsUpdate = true;   // nichts bewegt sich: Schatten einmal rechnen
 const bauzeit = performance.now() - t0;
 
-glanzAnlegen(materialien, renderer, szene); wasserAnlegen(materialien, texturen, szene); const staub = staubAnlegen(szene);
+const schritt = nr => (n, von) => { el('meldung').textContent = `Der Bahnhof wird aufgebaut … Schritt ${nr} von 2: ${n} von ${von}`; };
+await glanzAnlegen(materialien, renderer, szene, schritt(1)); wasserAnlegen(materialien, texturen, szene); const staub = staubAnlegen(szene);
 
 // ---- Bildaufbau: Halle -> Sonnenstrahlen im Staub -> Kantenglättung -> Leuchten -> Kamera
-const belichtung = uniform(1.35), linse = uniform(1), pipeline = new THREE.RenderPipeline(renderer);
+const belichtung = uniform(1.35), linse = uniform(1), schaerfe = uniform(0.35), pipeline = new THREE.RenderPipeline(renderer);
 const grund = pass(szene, kamera); grund.setMRT(mrt({ output, velocity: vec3(velocity, velocityViewZ) })); grund.getTexture('velocity').type = THREE.HalfFloatType;
 const tiefe = grund.getTextureNode('depth'), strahlen = godrays(tiefe, kamera, sonne);
 strahlen.raymarchSteps.value = 48; strahlen.density.value = 2.6; strahlen.maxDensity.value = 0.75; strahlen.distanceAttenuation.value = 1.4;
@@ -71,8 +73,10 @@ const farbig = grund.getTextureNode('output'), hell = farbig.rgb.dot(vec3(0.2126
 const gemischt = depthAwareBlend(convertToTexture(vec4(farbig.rgb.mul(schatten), 1)), bilateralBlur(strahlen.getTextureNode()).getTextureNode(), tiefe, kamera, { blendColor: strahlTon, edgeRadius: 2, edgeStrength: 2 });
 const ruhig = convertToTexture(traa(gemischt, tiefe, grund.getTextureNode('velocity'), kamera)), glanz = bloom(ruhig, 0.28, 0.75, 1.6);
 pipeline.outputNode = Fn(() => {
-  const m = screenUV.sub(0.5), r2 = m.dot(m), k = linse.mul(0.09), o = m.mul(r2.mul(k).add(1).sub(k.mul(0.5))).add(0.5), saum = m.mul(r2).mul(linse.mul(0.004));
-  const f = vec3(ruhig.sample(o.add(saum)).r, ruhig.sample(o).g, ruhig.sample(o.sub(saum)).b).add(glanz.sample(o).rgb);
+  const m = screenUV.sub(0.5), r2 = m.dot(m), k = linse.mul(0.09), o = m.mul(r2.mul(k).add(1).sub(k.mul(0.5))).add(0.5), saum = m.mul(r2).mul(linse.mul(0.0024));
+  const px = vec2(1).div(screenSize), c = ruhig.sample(o).rgb.toVar(), n1 = ruhig.sample(o.add(vec2(px.x, 0))).rgb, n2 = ruhig.sample(o.sub(vec2(px.x, 0))).rgb, n3 = ruhig.sample(o.add(vec2(0, px.y))).rgb, n4 = ruhig.sample(o.sub(vec2(0, px.y))).rgb;
+  const klein = min(c, min(min(n1, n2), min(n3, n4))), gross = max(c, max(max(n1, n2), max(n3, n4))), scharf = clamp(c.add(c.mul(4).sub(n1).sub(n2).sub(n3).sub(n4).mul(schaerfe)), klein, gross.mul(1.04));   // nachschärfen, ohne helle Säume
+  const f = vec3(ruhig.sample(o.add(saum)).r.add(scharf.r.sub(c.r)), scharf.g, ruhig.sample(o.sub(saum)).b.add(scharf.b.sub(c.b))).max(0).add(glanz.sample(o).rgb);
   const rand = mix(0.3, 1, smoothstep(0.92, 0.28, length(m.mul(vec2(1, 1.08))).mul(1.2)));
   return vec4(f.mul(rand).mul(belichtung).mul(interleavedGradientNoise(screenCoordinate.add(time.mul(61))).sub(0.5).mul(0.035).add(1)), 1);
 })();
@@ -94,7 +98,8 @@ document.addEventListener('fullscreenchange', () => { if (beruehrt && gesperrt &
 document.addEventListener('visibilitychange', () => { if (document.hidden && beruehrt && gesperrt) { spielen(false); ton.ctx?.suspend?.(); } });
 const gefangen = () => document.pointerLockElement === renderer.domElement;
 // Lässt sich die Maus nicht einfangen, geht es trotzdem los: dann mit gedrückter Maustaste umsehen, Esc = Pause
-el('start').addEventListener('click', async () => { if (beruehrt) { spielen(true); try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* geht auch ohne Vollbild */ } return; } try { await renderer.domElement.requestPointerLock(); } catch { /* Ersatz unten */ } setTimeout(() => { if (!gefangen()) spielen(true); }, 150); });
+let bereit = false;   // erst nach dem Übersetzen der Grafikprogramme (vorbereiten.js)
+el('start').addEventListener('click', async () => { if (!bereit) return; if (beruehrt) { spielen(true); try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* geht auch ohne Vollbild */ } return; } try { await renderer.domElement.requestPointerLock(); } catch { /* Ersatz unten */ } setTimeout(() => { if (!gefangen()) spielen(true); }, 150); });
 document.addEventListener('pointerlockchange', () => spielen(gefangen()));
 addEventListener('keydown', e => { if (e.code === 'Escape' && gesperrt && !gefangen()) spielen(false); });
 renderer.domElement.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; zieht = true; if (gesperrt && !gefangen()) renderer.domElement.requestPointerLock()?.catch?.(() => {}); }); addEventListener('pointerup', () => { zieht = false; });
@@ -117,9 +122,12 @@ function bild(jetzt) {
   blende(dt); pflanzen.userData.fern(laeufer.z); pipeline.render();
   if (++bilder && jetzt - seit > 500) { bps = bilder * 1000 / (jetzt - seit); bilder = 0; seit = jetzt; el('info').style.display = messwerte ? 'block' : 'none'; if (messwerte) el('info').textContent = `${bps.toFixed(0)} Bilder/s   x ${laeufer.x.toFixed(1)}  z ${laeufer.z.toFixed(1)}  Höhe ${laeufer.y.toFixed(2)}   ${laeufer.beruehrt}`; }
 }
-renderer.setAnimationLoop(bild);
+// Erst alle Grafikprogramme übersetzen und zwei Bilder fertig rechnen lassen, dann freigeben
+await vorbereiten(renderer, szene, () => bild(performance.now()), schritt(2));
+for (let i = 0; i < 2; i++) { renderer._nodes.nodeFrame.update(); bild(performance.now()); await renderer.backend.device.queue.onSubmittedWorkDone(); }
+renderer.setAnimationLoop(bild); bereit = true;
 el('meldung').textContent = HANDY ? 'Tippen zum Losgehen' : 'Klicken zum Losgehen';
 
 window.BH = { ton, finger, kontakt, stufeWechseln, staub, belichtung, linse, strahlen, strahlTon, glanz, indirekt, pipeline, bild, laeufer, kamera, szene, renderer, sonne, materialien, ohneMenue: () => el('start').classList.add('aus'),
-  BLENDE, sicht: (x, z, gier = 0, nick = 0) => { Object.assign(laeufer, { x, z, gier, nick, y: z > M.querbahnsteig || x <= 0 || x >= M.kante.rechts ? 0 : M.gleis.schotter, vx: 0, vz: 0, vy: 0 }); blende(0, true); },
+  BLENDE, schaerfe, sicht: (x, z, gier = 0, nick = 0) => { Object.assign(laeufer, { x, z, gier, nick, y: z > M.querbahnsteig || x <= 0 || x >= M.kante.rechts ? 0 : M.gleis.schotter, vx: 0, vz: 0, vy: 0 }); blende(0, true); },
   stand: () => ({ bps: +bps.toFixed(1), dreiecke, bauzeit: Math.round(bauzeit), webgpu: !!renderer.backend.isWebGPUBackend, x: laeufer.x, y: laeufer.y, z: laeufer.z, aufrufe: renderer.info.render.drawCalls }) };

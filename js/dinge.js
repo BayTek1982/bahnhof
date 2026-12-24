@@ -4,6 +4,7 @@ import { M, zufall } from './masse.js';
 import { schuttBauen } from './schutt.js';
 import { lokBauen } from './lok.js';
 import { wartehalleBauen, kofferZu } from './wartehalle.js';
+import { feinheitenBauen } from './feinheiten.js';
 
 function wagen(bau) {
   const w = M.wagen, x = M.gleis.mitten[w.gleis], hb = w.breite / 2, z0 = w.vorn, L = w.laenge, zm = z0 - L / 2;
@@ -93,6 +94,9 @@ function koffer(bau) {
   p = o(T / 2, -0.022); teil('polster', 0, p[0], p[1], B - 0.03, T - 0.03, 0.006, w); teil('polster', 0, 0.026, 0, B - 0.03, 0.006, T - 0.03);   // Futter
   for (const s of [-1, 1]) { teil('holz', s * 0.2, H / 2, T / 2 + 0.009, 0.035, H + 0.004, 0.008); teil('eisen', s * 0.2, H - 0.02, T / 2 + 0.016, 0.045, 0.05, 0.008); for (const q of [-1, 1]) teil('eisen', s * (B / 2 - 0.012), H / 2, q * (T / 2 - 0.012), 0.045, H + 0.008, 0.045); }
   teil('eisen', 0, 0.1, T / 2 + 0.03, 0.17, 0.022, 0.02);
+  // Deckel außen: Holzleisten, Lederkanten, Messingecken
+  for (const s of [-1, 1]) { p = o(T / 2, -0.135); teil('holz', s * 0.2, p[0], p[1], 0.036, T + 0.01, 0.011, w); for (const y of [0.035, T - 0.035]) { p = o(y, -0.143); teil('messing', s * 0.2, p[0], p[1], 0.012, 0.012, 0.006, w); } p = o(T / 2, -0.133); teil('leder', s * (B / 2 - 0.02), p[0], p[1], 0.045, T + 0.006, 0.006, w); for (const y of [0.018, T - 0.018]) { p = o(y, -0.112); teil('messing', s * (B / 2 - 0.018), p[0], p[1], 0.046, 0.046, 0.05, w); } }
+  for (const y of [0.02, T - 0.02]) { p = o(y, -0.133); teil('leder', 0, p[0], p[1], B, 0.045, 0.006, w); }
 }
 
 function draussen(bau) {
@@ -117,4 +121,4 @@ function karren(bau) {   // Gepäckkarren mit drei Koffern
   for (const x of [-0.5, 0.5]) { bau.rohr('eisen', P(x, 0.12, -0.33), P(x, 0.12, 0.33), 0.014, 0.014, 8); for (const z of [-0.27, 0.27]) { bau.rohr('gummi', P(x, 0.12, z - 0.02), P(x, 0.12, z + 0.02), 0.12, 0.12, 24); bau.rohr('eisen', P(x, 0.12, z - 0.028), P(x, 0.12, z + 0.028), 0.075, 0.075, 18); bau.stab('eisen', P(x, 0.12, z), P(x, 0.27, z), 0.03, 0.05, new THREE.Vector3(0, 0, 1)); } }
   const o = (x, y, z, d, ...r) => { const [a, , b] = P(x, 0, z); kofferZu(bau, [a, y, b, k.dreh + d, ...r]); }; o(0.22, 0.34, 0, 0.06, 0.82, 0.21, 0.5, 0); o(0.24, 0.56, 0.02, -0.12, 0.7, 0.18, 0.44, 0); o(-0.42, 0.34, 0, 1.5, 0.6, 0.46, 0.2, 1);
 }
-export function dingeBauen(bau) { bau.kronen = []; wagen(bau); wagenInnen(bau); schuttBauen(bau); uhr(bau); for (const b of M.baenke) bank(bau, b); koffer(bau); draussen(bau); karren(bau); lokBauen(bau); wartehalleBauen(bau); }
+export function dingeBauen(bau) { bau.kronen = []; wagen(bau); wagenInnen(bau); schuttBauen(bau); uhr(bau); for (const b of M.baenke) bank(bau, b); koffer(bau); draussen(bau); karren(bau); lokBauen(bau); wartehalleBauen(bau); feinheitenBauen(bau); }
